@@ -42,6 +42,30 @@ link_dotfiles() {
   fi
 }
 
+# Never let Claude Code run with --dangerously-skip-permissions (bypassPermissions mode).
+# Merged into ~/.claude/settings.json so the machine's other Claude settings are kept.
+configure_claude() {
+  local settings="$HOME/.claude/settings.json"
+  mkdir -p "$HOME/.claude"
+  if [ ! -s "$settings" ]; then
+    printf '{\n  "permissions": {\n    "disableBypassPermissionsMode": "disable"\n  }\n}\n' > "$settings"
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 - "$settings" <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path) as f:
+    settings = json.load(f)
+settings.setdefault("permissions", {})["disableBypassPermissionsMode"] = "disable"
+settings.pop("skipDangerousModePermissionPrompt", None)
+with open(path, "w") as f:
+    json.dump(settings, f, indent=2)
+    f.write("\n")
+PY
+  else
+    echo "WARNING: python3 not found; add permissions.disableBypassPermissionsMode=\"disable\" to $settings by hand" >&2
+  fi
+}
+
 detect_os() {
   if [ "$(uname -s)" = "Darwin" ]; then
     echo macos
@@ -133,6 +157,7 @@ install_tools() {
 }
 
 link_dotfiles
+configure_claude
 if [ "${SKIP_INSTALL:-0}" != 1 ]; then
   OS="$(detect_os)"
   echo "Detected OS: $OS"
